@@ -1,0 +1,57 @@
+name: Portfolio site
+on:
+  push:
+    branches: ['main']
+    paths: ['website/**', '.github/workflows/portfolio-pages.yml', 'assets/**', 'docs/**', 'screenshots/**', 'cli/screenshot.png']
+  workflow_run:
+    workflows: ["Deploy to GitHub Pages"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+  release:
+    types: [published, edited]
+permissions:
+  actions: read
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - run: node website/build.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Retain existing generated documentation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list --workflow deploy.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -n "$run_id" ] && gh run download "$run_id" -n github-pages -D "$RUNNER_TEMP/previous-pages"; then
+            if [ -f "$RUNNER_TEMP/previous-pages/artifact.tar" ]; then
+              mkdir -p _site/reference
+              tar -xf "$RUNNER_TEMP/previous-pages/artifact.tar" -C _site/reference
+              node -e "const fs=require('fs');const p='_site/index.html';fs.writeFileSync(p,fs.readFileSync(p,'utf8').replace('</footer>','<a href=\"reference/\">Generated documentation ↗</a></footer>'))"
+            fi
+          else
+            echo "No retained Pages artifact available."
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4

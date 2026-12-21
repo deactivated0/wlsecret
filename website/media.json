@@ -1,0 +1,10 @@
+[
+  {
+    "source": "cli/screenshot.png",
+    "destination": "media/visual-0.png"
+  },
+  {
+    "source": "assets/wlsecret-daemon-overview.svg",
+    "destination": "media/visual-1.svg"
+  }
+]
